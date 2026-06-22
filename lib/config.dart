@@ -1,0 +1,18 @@
+/// Searlo API yapılandırması.
+///
+/// API anahtarı kaynak koda GÖMÜLMEZ; derleme/çalıştırma sırasında ortam
+/// değişkeni olarak verilir:
+///
+///   flutter run    --dart-define=SEARLO_API_KEY=sk_...
+///   flutter build  --dart-define=SEARLO_API_KEY=sk_...
+///
+/// Böylece anahtar public repoda yer almaz. Anahtar verilmezse uygulama
+/// çalışır ama her istek 401 döner ve kullanıcıya uyarı gösterilir.
+class SearloConfig {
+  static const String baseUrl = 'https://api.searlo.tech/api/v1';
+
+  static const String apiKey =
+      String.fromEnvironment('SEARLO_API_KEY', defaultValue: '');
+
+  static bool get hasKey => apiKey.isNotEmpty;
+}
