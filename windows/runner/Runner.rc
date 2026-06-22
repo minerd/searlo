@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "tech.searlo" "\0"
-            VALUE "FileDescription", "searlo" "\0"
+            VALUE "FileDescription", "Searlo" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "searlo" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 tech.searlo. All rights reserved." "\0"
             VALUE "OriginalFilename", "searlo.exe" "\0"
-            VALUE "ProductName", "searlo" "\0"
+            VALUE "ProductName", "Searlo" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

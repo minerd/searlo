@@ -1,11 +1,11 @@
 {
-    "name": "searlo",
-    "short_name": "searlo",
+    "name": "Searlo",
+    "short_name": "Searlo",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#4F46E5",
+    "theme_color": "#6366F1",
+    "description": "Searlo SERP API tabanlı çok platformlu arama uygulaması.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
