@@ -17,16 +17,26 @@ class GoogleSuggest {
     final q = query.trim();
     if (q.isEmpty) return const [];
 
+    // ie/oe=utf-8 ZORUNLU: aksi halde hl=tr için Google ISO-8859-9 döner,
+    // utf8.decode patlar ve öneriler boş gelir.
     final uri =
         Uri.parse('https://suggestqueries.google.com/complete/search').replace(
-      queryParameters: {'client': 'firefox', 'hl': hl, 'q': q},
+      queryParameters: {
+        'client': 'firefox',
+        'hl': hl,
+        'ie': 'utf-8',
+        'oe': 'utf-8',
+        'q': q,
+      },
     );
 
     try {
-      final res = await _http.get(uri).timeout(const Duration(seconds: 6));
+      final res = await _http.get(uri, headers: {
+        // Tarayıcı benzeri UA olmadan Google JSON yerine HTML dönebiliyor.
+        'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      }).timeout(const Duration(seconds: 6));
       if (res.statusCode != 200) return const [];
-      // Charset her zaman belirtilmediğinden gövdeyi UTF-8 olarak çöz
-      // (Türkçe karakterler bozulmasın).
       final data = jsonDecode(utf8.decode(res.bodyBytes));
       if (data is List && data.length >= 2 && data[1] is List) {
         return (data[1] as List).map((e) => e.toString()).toList();

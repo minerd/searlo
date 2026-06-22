@@ -28,12 +28,14 @@ class ApiSerpentClient implements SearchProvider {
   @override
   int get maxPageSize => 100;
 
+  // Bu uçta `type` paramı yok sayılıyor; her zaman web organik dönüyor.
+  // Bu yüzden ApiSerpent yalnızca Web aramasını destekler.
   @override
-  bool get supportsImages => true;
+  bool get supportsImages => false;
   @override
-  bool get supportsNews => true;
+  bool get supportsNews => false;
   @override
-  bool get supportsVideos => true;
+  bool get supportsVideos => false;
   @override
   bool get supportsShopping => false;
 
@@ -106,30 +108,30 @@ class ApiSerpentClient implements SearchProvider {
     return const [];
   }
 
-  SearchMeta _meta(Map<String, dynamic> body, int page, int count, int pageSize) {
-    final m = body['meta'];
-    int total = count;
-    bool? hasNext;
-    if (m is Map) {
-      total = _int(m['total'] ?? m['totalResults'] ?? m['total_results']) ?? count;
-      if (m['hasNextPage'] != null) hasNext = m['hasNextPage'] == true;
-      if (m['has_next'] != null) hasNext = m['has_next'] == true;
-    }
-    // Bilgi yoksa: sayfa dolduysa devamı olduğunu varsay.
-    final next = hasNext ?? (count >= pageSize);
+  // ApiSerpent `page` paramını yok sayıyor (page=2 aynı sonuçları döner).
+  // Bu yüzden tek istekte `num` kadar sonuç çekip sayfalamayı kapatıyoruz;
+  // aksi halde "daha fazla yükle" aynı sonuçları tekrar eklerdi.
+  SearchMeta _meta(Map<String, dynamic> body, int count) {
     return SearchMeta(
-      page: page,
-      nextPage: next ? page + 1 : null,
-      previousPage: page > 1 ? page - 1 : null,
-      totalResults: total,
+      page: 1,
+      nextPage: null,
+      previousPage: null,
+      totalResults: count,
       searchTime: null,
     );
+  }
+
+  /// displayedUrl ("a.b.com/x") veya tam URL'den alan adını çıkarır.
+  static String _domain(String displayed, String url) {
+    var host = displayed.split('/').first.trim();
+    if (host.isEmpty) host = Uri.tryParse(url)?.host ?? '';
+    return host.startsWith('www.') ? host.substring(4) : host;
   }
 
   @override
   Future<SearchPage<OrganicResult>> web(
     String q, {
-    int limit = 10,
+    int limit = 20, // tek istek; sayfalama yok, bu yüzden cömert
     int page = 1,
     String? gl,
     String? hl,
@@ -138,130 +140,51 @@ class ApiSerpentClient implements SearchProvider {
     final body = await _get({
       'q': q,
       'engine': 'google',
-      'num': limit,
-      'page': page,
+      'num': limit.clamp(1, 100),
       'country': _country(gl),
       'language': hl,
     });
     final raw = _items(body, ['organic', 'organic_results', 'results']);
     return SearchPage(
-      meta: _meta(body, page, raw.length, limit),
+      meta: _meta(body, raw.length),
       items: raw.asMap().entries.map((e) {
         final j = e.value;
+        final url = _str(j['url'] ?? j['link']);
+        final displayed = _str(j['displayedUrl'] ?? j['displayed_link']);
+        final domain = _domain(displayed, url);
         return OrganicResult(
-          position: _int(j['position'] ?? j['rank']) ?? (e.key + 1 + (page - 1) * limit),
+          position: _int(j['position'] ?? j['rank']) ?? (e.key + 1),
           title: _str(j['title']),
-          link: _str(j['link'] ?? j['url']),
+          link: url,
           snippet: _str(j['snippet'] ?? j['description'] ?? j['desc']),
-          domain: _str(j['domain'] ?? j['source'] ?? j['displayed_link']),
-          displayedLink: (j['displayed_link'] ?? j['displayedLink'])?.toString(),
-          favicon: j['favicon']?.toString(),
-          thumbnail: (j['thumbnail'] ?? j['image'])?.toString(),
+          domain: domain,
+          displayedLink: displayed.isEmpty ? domain : displayed,
+          favicon: domain.isEmpty
+              ? null
+              : 'https://www.google.com/s2/favicons?domain=$domain&sz=32',
+          thumbnail: null,
         );
       }).toList(),
     );
   }
 
-  @override
-  Future<SearchPage<ImageResult>> images(
-    String q, {
-    int limit = 20,
-    int page = 1,
-    String? gl,
-    String? hl,
-  }) async {
-    final body = await _get({
-      'q': q,
-      'engine': 'google',
-      'type': 'images',
-      'num': limit,
-      'page': page,
-      'country': _country(gl),
-      'language': hl,
-    });
-    final raw = _items(body, ['images', 'image_results']);
-    return SearchPage(
-      meta: _meta(body, page, raw.length, limit),
-      items: raw.asMap().entries.map((e) {
-        final j = e.value;
-        return ImageResult(
-          position: _int(j['position']) ?? (e.key + 1),
-          title: _str(j['title'] ?? j['alt']),
-          imageUrl: _str(j['imageUrl'] ?? j['image'] ?? j['url'] ?? j['original']),
-          source: (j['source'] ?? j['domain'])?.toString(),
-          sourceUrl: (j['sourceUrl'] ?? j['link'] ?? j['source_url'])?.toString(),
-        );
-      }).toList(),
-    );
-  }
+  Never _unsupported() => throw SearloException(400,
+      'ApiSerpent yalnızca Web aramasını destekler. Görseller/Haberler/Video için Searlo sağlayıcısına geçin.');
 
   @override
-  Future<SearchPage<NewsResult>> news(
-    String q, {
-    int limit = 10,
-    int page = 1,
-    String? gl,
-    String? hl,
-  }) async {
-    final body = await _get({
-      'q': q,
-      'engine': 'google',
-      'type': 'news',
-      'num': limit,
-      'page': page,
-      'country': _country(gl),
-      'language': hl,
-    });
-    final raw = _items(body, ['news', 'news_results']);
-    return SearchPage(
-      meta: _meta(body, page, raw.length, limit),
-      items: raw.asMap().entries.map((e) {
-        final j = e.value;
-        return NewsResult(
-          position: _int(j['position']) ?? (e.key + 1),
-          title: _str(j['title']),
-          link: _str(j['link'] ?? j['url']),
-          snippet: _str(j['snippet'] ?? j['description']),
-          source: (j['source'] ?? j['domain'])?.toString(),
-          date: (j['date'] ?? j['published'] ?? j['publishedDate'])?.toString(),
-        );
-      }).toList(),
-    );
-  }
+  Future<SearchPage<ImageResult>> images(String q,
+          {int limit = 20, int page = 1, String? gl, String? hl}) async =>
+      _unsupported();
 
   @override
-  Future<SearchPage<VideoResult>> videos(
-    String q, {
-    int limit = 10,
-    int page = 1,
-    String? gl,
-    String? hl,
-  }) async {
-    final body = await _get({
-      'q': q,
-      'engine': 'google',
-      'type': 'videos',
-      'num': limit,
-      'page': page,
-      'country': _country(gl),
-      'language': hl,
-    });
-    final raw = _items(body, ['videos', 'video_results']);
-    return SearchPage(
-      meta: _meta(body, page, raw.length, limit),
-      items: raw.asMap().entries.map((e) {
-        final j = e.value;
-        return VideoResult(
-          position: _int(j['position']) ?? (e.key + 1),
-          title: _str(j['title']),
-          link: _str(j['link'] ?? j['url']),
-          thumbnailUrl: (j['thumbnailUrl'] ?? j['thumbnail'] ?? j['image'])?.toString(),
-          duration: j['duration']?.toString(),
-          source: (j['source'] ?? j['channel'] ?? j['domain'])?.toString(),
-        );
-      }).toList(),
-    );
-  }
+  Future<SearchPage<NewsResult>> news(String q,
+          {int limit = 10, int page = 1, String? gl, String? hl}) async =>
+      _unsupported();
+
+  @override
+  Future<SearchPage<VideoResult>> videos(String q,
+          {int limit = 10, int page = 1, String? gl, String? hl}) async =>
+      _unsupported();
 
   @override
   Future<SearchPage<ShoppingResult>> shopping(
