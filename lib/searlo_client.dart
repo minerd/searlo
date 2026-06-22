@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'config.dart';
 import 'models.dart';
+import 'search_provider.dart';
 
 /// API'den dönen iş/kota hatalarını taşıyan istisna.
 class SearloException implements Exception {
@@ -36,11 +37,30 @@ class SearloException implements Exception {
 ///
 /// Her başarılı yanıttan sonra [remainingCredits] güncellenir
 /// (X-Credits-Remaining başlığından).
-class SearloClient {
+class SearloClient implements SearchProvider {
   final http.Client _http;
   SearloClient([http.Client? client]) : _http = client ?? http.Client();
 
+  @override
+  String get name => 'Searlo';
+
+  @override
+  bool get isConfigured => SearloConfig.hasKey;
+
+  @override
+  int get maxPageSize => 10;
+
+  @override
+  bool get supportsImages => true;
+  @override
+  bool get supportsNews => true;
+  @override
+  bool get supportsVideos => true;
+  @override
+  bool get supportsShopping => true;
+
   /// Son yanıttaki kalan kredi (X-Credits-Remaining). UI dinleyebilir.
+  @override
   final ValueNotifier<int?> credits = ValueNotifier<int?>(null);
 
   Future<Map<String, dynamic>> _get(
@@ -94,6 +114,7 @@ class SearloClient {
 
   // ---- Dikey aramalar ----
 
+  @override
   Future<SearchPage<OrganicResult>> web(
     String q, {
     int limit = 10,
@@ -116,6 +137,7 @@ class SearloClient {
     );
   }
 
+  @override
   Future<SearchPage<ImageResult>> images(
     String q, {
     int limit = 10,
@@ -136,6 +158,7 @@ class SearloClient {
     );
   }
 
+  @override
   Future<SearchPage<NewsResult>> news(
     String q, {
     int limit = 10,
@@ -156,6 +179,7 @@ class SearloClient {
     );
   }
 
+  @override
   Future<SearchPage<VideoResult>> videos(
     String q, {
     int limit = 10,
@@ -176,6 +200,7 @@ class SearloClient {
     );
   }
 
+  @override
   Future<SearchPage<ShoppingResult>> shopping(
     String q, {
     int limit = 20,
@@ -216,5 +241,6 @@ class SearloClient {
     return const [];
   }
 
+  @override
   void dispose() => _http.close();
 }

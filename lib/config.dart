@@ -16,3 +16,15 @@ class SearloConfig {
 
   static bool get hasKey => apiKey.isNotEmpty;
 }
+
+/// ApiSerpent (apiserpent.com) ikinci sağlayıcı yapılandırması.
+///
+///   flutter run --dart-define=APISERPENT_API_KEY=sk_live_...
+class ApiSerpentConfig {
+  static const String baseUrl = 'https://apiserpent.com/api';
+
+  static const String apiKey =
+      String.fromEnvironment('APISERPENT_API_KEY', defaultValue: '');
+
+  static bool get hasKey => apiKey.isNotEmpty;
+}

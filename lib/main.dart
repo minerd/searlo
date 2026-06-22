@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import 'apiserpent_client.dart';
 import 'favorites_page.dart';
+import 'google_suggest.dart';
 import 'models.dart';
 import 'result_views.dart';
+import 'search_provider.dart';
 import 'searlo_client.dart';
 import 'storage.dart';
 import 'tiles.dart';
@@ -115,7 +118,17 @@ class SearchHome extends StatefulWidget {
 
 class _SearchHomeState extends State<SearchHome>
     with SingleTickerProviderStateMixin {
-  final _client = SearloClient();
+  // Seçilebilir SERP sağlayıcıları. Aktif olan ayarlardan değiştirilir.
+  final Map<String, SearchProvider> _providers = {
+    'searlo': SearloClient(),
+    'apiserpent': ApiSerpentClient(),
+  };
+  String _providerKey = 'searlo';
+  SearchProvider get _provider => _providers[_providerKey]!;
+
+  // Otomatik tamamlama doğrudan Google'dan (kredisiz, native).
+  final _suggest = GoogleSuggest();
+
   final _ctrl = TextEditingController();
   final _focus = FocusNode();
   late final TabController _tabs;
@@ -142,7 +155,10 @@ class _SearchHomeState extends State<SearchHome>
     _tabs.dispose();
     _ctrl.dispose();
     _focus.dispose();
-    _client.dispose();
+    _suggest.dispose();
+    for (final p in _providers.values) {
+      p.dispose();
+    }
     super.dispose();
   }
 
@@ -152,11 +168,9 @@ class _SearchHomeState extends State<SearchHome>
       setState(() => _suggestions = []);
       return;
     }
-    _debounce = Timer(const Duration(milliseconds: 300), () async {
-      try {
-        final s = await _client.suggestions(v, gl: _gl, hl: _hl);
-        if (mounted) setState(() => _suggestions = s);
-      } catch (_) {/* öneriler kritik değil, sessiz geç */}
+    _debounce = Timer(const Duration(milliseconds: 250), () async {
+      final s = await _suggest.fetch(v, hl: _hl);
+      if (mounted) setState(() => _suggestions = s);
     });
   }
 
@@ -197,7 +211,7 @@ class _SearchHomeState extends State<SearchHome>
         ),
         actions: [
           ValueListenableBuilder<int?>(
-            valueListenable: _client.credits,
+            valueListenable: _provider.credits,
             builder: (_, credits, __) => credits == null
                 ? const SizedBox.shrink()
                 : Center(
@@ -248,7 +262,7 @@ class _SearchHomeState extends State<SearchHome>
                 searchToken: _token,
                 query: _query,
                 grid: false,
-                fetch: (p) => _client.web(_query,
+                fetch: (p) => _provider.web(_query,
                     page: p, gl: _gl, hl: _hl, safe: _safeParam),
                 itemBuilder: (c, r) => OrganicTile(r, widget.store),
               ),
@@ -257,43 +271,47 @@ class _SearchHomeState extends State<SearchHome>
                 query: _query,
                 grid: true,
                 fetch: (p) =>
-                    _client.images(_query, page: p, gl: _gl, hl: _hl),
+                    _provider.images(_query, page: p, gl: _gl, hl: _hl),
                 itemBuilder: (c, r) => ImageCell(r),
               ),
               ResultsTab<NewsResult>(
                 searchToken: _token,
                 query: _query,
-                fetch: (p) => _client.news(_query, page: p, gl: _gl, hl: _hl),
+                fetch: (p) => _provider.news(_query, page: p, gl: _gl, hl: _hl),
                 itemBuilder: (c, r) => NewsTile(r, widget.store),
               ),
               ResultsTab<VideoResult>(
                 searchToken: _token,
                 query: _query,
                 fetch: (p) =>
-                    _client.videos(_query, page: p, gl: _gl, hl: _hl),
+                    _provider.videos(_query, page: p, gl: _gl, hl: _hl),
                 itemBuilder: (c, r) => VideoTile(r, widget.store),
               ),
               ResultsTab<ShoppingResult>(
                 searchToken: _token,
                 query: _query,
                 fetch: (p) =>
-                    _client.shopping(_query, page: p, gl: _gl, hl: _hl),
+                    _provider.shopping(_query, page: p, gl: _gl, hl: _hl),
                 itemBuilder: (c, r) => ShoppingTile(r, widget.store),
               ),
             ],
           ),
           if (showSuggestions || showHistory)
-            _SuggestionPanel(
-              title: showHistory ? 'Geçmiş' : null,
-              items: showHistory ? widget.store.history : _suggestions,
-              icon: showHistory ? Icons.history : Icons.search,
-              onTap: _search,
-              onClearHistory: showHistory
-                  ? () async {
-                      await widget.store.clearHistory();
-                      setState(() {});
-                    }
-                  : null,
+            // Panel, arama alanının "tap region"ına dahil edilir; böylece
+            // bir öneriye dokunmak alanın odağını düşürmez ve onTap çalışır.
+            TextFieldTapRegion(
+              child: _SuggestionPanel(
+                title: showHistory ? 'Geçmiş' : null,
+                items: showHistory ? widget.store.history : _suggestions,
+                icon: showHistory ? Icons.history : Icons.search,
+                onTap: _search,
+                onClearHistory: showHistory
+                    ? () async {
+                        await widget.store.clearHistory();
+                        setState(() {});
+                      }
+                    : null,
+              ),
             ),
         ],
       ),
@@ -310,6 +328,40 @@ class _SearchHomeState extends State<SearchHome>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text('Sağlayıcı', style: Theme.of(ctx).textTheme.titleSmall),
+              Wrap(
+                spacing: 8,
+                children: _providers.entries.map((e) {
+                  final configured = e.value.isConfigured;
+                  return ChoiceChip(
+                    avatar: Icon(
+                      configured ? Icons.check_circle : Icons.key_off,
+                      size: 16,
+                      color: configured ? Colors.green : Colors.orange,
+                    ),
+                    label: Text(e.value.name),
+                    selected: _providerKey == e.key,
+                    onSelected: (_) {
+                      setSheet(() {});
+                      setState(() {
+                        _providerKey = e.key;
+                        if (_query.isNotEmpty) _token++;
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+              if (!_provider.isConfigured)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    '⚠️ Bu sağlayıcının anahtarı tanımlı değil '
+                    '(--dart-define ile verin).',
+                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(ctx).colorScheme.error),
+                  ),
+                ),
+              const SizedBox(height: 12),
               Text('Ülke (gl)', style: Theme.of(ctx).textTheme.titleSmall),
               Wrap(
                 spacing: 8,
