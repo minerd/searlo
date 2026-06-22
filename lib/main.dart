@@ -8,6 +8,7 @@ import 'models.dart';
 import 'result_views.dart';
 import 'search_provider.dart';
 import 'searlo_client.dart';
+import 'serpshot_client.dart';
 import 'storage.dart';
 import 'tiles.dart';
 
@@ -122,6 +123,7 @@ class _SearchHomeState extends State<SearchHome>
   final Map<String, SearchProvider> _providers = {
     'searlo': SearloClient(),
     'apiserpent': ApiSerpentClient(),
+    'serpshot': SerpShotClient(),
   };
   String _providerKey = 'searlo';
   SearchProvider get _provider => _providers[_providerKey]!;

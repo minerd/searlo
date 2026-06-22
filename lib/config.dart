@@ -17,6 +17,18 @@ class SearloConfig {
   static bool get hasKey => apiKey.isNotEmpty;
 }
 
+/// SerpShot (serpshot.com) üçüncü sağlayıcı yapılandırması.
+///
+///   flutter run --dart-define=SERPSHOT_API_KEY=...
+class SerpShotConfig {
+  static const String baseUrl = 'https://api.serpshot.com/api';
+
+  static const String apiKey =
+      String.fromEnvironment('SERPSHOT_API_KEY', defaultValue: '');
+
+  static bool get hasKey => apiKey.isNotEmpty;
+}
+
 /// ApiSerpent (apiserpent.com) ikinci sağlayıcı yapılandırması.
 ///
 ///   flutter run --dart-define=APISERPENT_API_KEY=sk_live_...
